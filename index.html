@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Box Chess</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0c2340">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Box Chess">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 ws://localhost:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home" hidden>
+  <div class="hero" aria-hidden="true"><img src="pieces/wN.svg" alt=""><img src="pieces/bN.svg" alt=""></div>
+  <section>
+    <h1>Box Chess</h1>
+    <p id="lead">Start a game, send the link, and play from two iPads.</p>
+    <form id="start">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="20" autocomplete="off" placeholder="First name or nickname">
+      <fieldset id="pick"><legend>You play first as</legend>
+        <label><input type="radio" name="col" value="w" checked id="colw"><span>White</span></label>
+        <label><input type="radio" name="col" value="b" id="colb"><span>Black</span></label>
+      </fieldset>
+      <button class="go" id="create">Start a game and get the link</button>
+    </form>
+    <div id="recent"></div>
+    <button id="same" class="plain">Play side by side on this iPad</button>
+  </section>
+</main>
+
+<main id="game" hidden>
+  <div id="table">
+    <div class="who" id="topw"></div>
+    <div id="board" role="group" aria-label="Chess board"></div>
+    <div class="who" id="botw"></div>
+  </div>
+  <aside>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="ask"></div>
+    <div id="moves" tabindex="0" aria-label="Moves played"></div>
+    <div class="row" id="step">
+      <button id="first" aria-label="First position">|‹</button><button id="prev" aria-label="Back one move">‹</button><button id="next" aria-label="Forward one move">›</button><button id="last" aria-label="Current position">›|</button>
+    </div>
+    <div class="row" id="acts">
+      <button id="undo">Take back</button><button id="draw">Offer draw</button><button id="resign">Resign</button>
+    </div>
+    <div class="row" id="says"></div>
+    <div class="row" id="tools">
+      <button id="invite">Game link</button><button id="flip">Flip board</button><button id="look">Board color</button><button id="sound">Sound on</button><button id="exit">Home</button>
+    </div>
+    <p id="net"></p>
+  </aside>
+</main>
+<dialog id="dlg"></dialog>
+<noscript>This game needs JavaScript turned on.</noscript>
+<script src="lib/mqtt.min.js" defer></script>
+<script src="app.js" type="module"></script>
+</body>
+</html>
