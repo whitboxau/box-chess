@@ -11,6 +11,7 @@ const FILES = 'abcdefgh', NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'roo
 const SAYS = ['Good move! 👏', 'Uh oh 😬', 'Ha! 😄', 'Thinking… 🤔', 'Love you! ❤️', 'Good game 🤝'];
 
 let key = null, side = null, state = null, net = null;   // side is 'h', 'g', or null when sharing one iPad
+let bot = null, botJob = 0, botBusy = false, botScore = null, botSays = ''; // bot is the level when playing the computer
 let view = null, flipped = false, sel = null, drag = null, online = false, peer = false, waited = false;
 let seenSay = 0, bubble = null, bubbleTimer, lastPly = null, lastKey = '';
 
@@ -28,7 +29,7 @@ function readHash() {
 }
 function save() {
   if (!state) return;
-  store.set(key ? 'game:' + key : 'local', state);
+  store.set(key ? 'game:' + key : bot ? 'cpu:' + bot : 'local', state);
   if (key) {
     const list = (store.get('recent') || []).filter(r => r.k !== key);
     store.set('recent', [{ k: key, who: side, name: state.p[S.other(side)].name }, ...list].slice(0, 4));
@@ -36,7 +37,7 @@ function save() {
 }
 function commit(next) {
   if (next === state) return;
-  state = next; save(); render(); net?.send();
+  state = next; botSays = ''; save(); render(); net?.send(); botTurn();
 }
 function receive(raw) {
   const got = S.clean(raw);
@@ -67,12 +68,57 @@ function openLocal() {
   if (!state.p.h.name) { state = S.setPerson(S.setPerson(state, 'h', { name: 'Player 1' }), 'g', { name: 'Player 2' }); }
   show('game');
 }
+
+/* ---------- the computer player ---------- */
+
+let worker;
+function botTurn() {
+  const job = ++botJob; // anything still being worked out is now out of date
+  botBusy = false;
+  if (!bot || S.result(state) || S.colorOf(state, 'g') !== S.replay(state.m).chess.turn()) return render();
+  const claim = S.claimable(state);
+  if (claim && botScore !== null && botScore <= 0) return commit({ ...state, end: { how: claim } });
+  botBusy = true; render();
+  const began = Date.now(), moves = state.m;
+  const done = r => setTimeout(() => {
+    if (job !== botJob || !r?.move) return;
+    botBusy = false; botScore = r.score; commit(S.move(state, r.move));
+  }, Math.max(0, 700 - (Date.now() - began)));
+  const here = () => setTimeout(async () => done((await import('./engine.js')).think(moves, bot)), 50);
+  if (worker === null) return here();
+  try {
+    worker ||= new Worker('engine-worker.js', { type: 'module' });
+    worker.onmessage = e => { if (e.data.id === botJob) done(e.data); };
+    worker.onerror = () => { worker = null; if (job === botJob) here(); }; // no workers here, so think on the page
+    worker.postMessage({ id: job, moves, level: bot });
+  } catch { worker = null; here(); }
+}
+function openBot(level, white, saved) {
+  key = null; side = 'h'; bot = level;
+  state = saved || S.setPerson({ ...S.fresh(white), score: S.clean(store.get('cpu:' + level))?.score || { h: 0, g: 0, d: 0 } }, 'g', { name: 'Computer (' + level + ')' });
+  const name = $('name').value.trim();
+  if (name) store.set('name', name);
+  state = S.setPerson(state, 'h', { name: name || 'You' });
+  save(); show('game'); botTurn();
+}
+function pickBot(level) {
+  const saved = S.clean(store.get('cpu:' + level)), white = $('colw').checked;
+  if (!saved?.m.length || S.result(saved)) return openBot(level, white);
+  dialog('Pick up where you left off?', 'You have an unfinished ' + level + ' game against the computer.', el('div', { className: 'col' },
+    el('button', { className: 'go', textContent: 'Continue that game', onclick: () => { $('dlg').close(); openBot(level, white, saved); } }),
+    el('button', { textContent: 'Start a new one', onclick: () => { $('dlg').close(); openBot(level, white); } }), closer('Never mind')));
+}
+function askBotDraw() { // it agrees when it is losing, or when a long game is level
+  if (botScore !== null && (botScore <= -100 || (state.m.length >= 60 && botScore <= 20))) return commit({ ...state, end: { how: 'agreed' } });
+  botSays = 'The computer would rather play on.'; render();
+}
+
 function show(id) { $('home').hidden = id !== 'home'; $('game').hidden = id !== 'game'; if (id === 'game') render(); }
 
 function home(joining) {
   $('name').value = store.get('name') || '';
-  $('pick').hidden = $('same').hidden = $('recent').hidden = !!joining;
-  $('lead').textContent = joining ? 'You have been invited to a game. What is your name?' : 'Start a game, send the link, and play from two iPads.';
+  $('same').hidden = $('recent').hidden = $('cpu').hidden = $('pick').hidden = !!joining;
+  $('lead').textContent = joining ? 'You have been invited to a game. What is your name?' : 'Play someone far away, or play the computer.';
   $('create').textContent = joining ? 'Join the game' : 'Start a game and get the link';
   $('recent').replaceChildren(...(store.get('recent') || []).map(r =>
     el('button', { type: 'button', textContent: 'Go back to game with ' + (r.name || 'your guest'), onclick: () => openGame(r.k, r.who) })));
@@ -226,7 +272,7 @@ function strip(box, s, fen) {
   const lead = pts(c) - pts(foe);
   if (lead > 0) cap.append(el('span', { textContent: '+' + lead }));
   const kids = [];
-  if (side !== null) kids.push(el('span', { className: 'dot' + ((s === side ? online : peer) ? ' on' : '') }));
+  if (key) kids.push(el('span', { className: 'dot' + ((s === side ? online : peer) ? ' on' : '') }));
   kids.push(el('b', { textContent: nameOf(s) }), el('span', { className: 'pt', textContent: (c === 'w' ? 'White' : 'Black') + ' · ' + (state.score[s] + state.score.d / 2) }));
   if (bubble?.s === s) kids.push(el('span', { className: 'bub', textContent: SAYS[bubble.i] }));
   box.replaceChildren(...kids, cap);
@@ -239,8 +285,8 @@ function render() {
   if ($('game').hidden) return;
   const ready = !!state;
   for (const id of ['step', 'acts', 'says', 'moves']) $(id).hidden = !ready;
-  $('says').hidden = !ready || side === null; $('invite').hidden = side === null; $('flip').hidden = !ready;
-  $('net').textContent = side === null ? '' : !online ? (waited ? 'No connection to the relay right now. Still trying.' : 'Connecting…')
+  $('says').hidden = !ready || !key; $('invite').hidden = !key; $('flip').hidden = !ready;
+  $('net').textContent = !key ? '' : !online ? (waited ? 'No connection to the relay right now. Still trying.' : 'Connecting…')
     : !ready ? '' : peer ? nameOf(S.other(side)) + ' is here now.' : nameOf(S.other(side)) + ' is not here right now. They will see your move when they open the game.';
 
   if (!ready) {
@@ -273,8 +319,9 @@ function render() {
     head = !w ? "It's a draw" : side === null ? nameOf(w) + ' wins!' : w === side ? 'You win!' : nameOf(w) + ' wins';
     sub = res.by ? (res.by === side ? 'You resigned.' : nameOf(res.by) + ' resigned.') : res.why + '.';
   } else {
-    head = side === null ? nameOf(mover) + "'s turn" : mover === side ? 'Your turn' : nameOf(mover) + "'s turn";
+    head = side === null ? nameOf(mover) + "'s turn" : mover === side ? 'Your turn' : bot ? 'Computer is thinking…' : nameOf(mover) + "'s turn";
     if (chess.inCheck()) sub = (mover === side ? 'You are in check. ' : 'Check! ') + 'The king must be made safe.';
+    else if (botSays) sub = botSays;
     else if (view !== null) sub = 'Looking back at an earlier move.';
     else sub = turn === 'w' ? 'White to move.' : 'Black to move.';
   }
@@ -290,7 +337,7 @@ function render() {
       el('button', { textContent: 'No thanks', onclick: () => commit(S.answerOffer(state, side, false)) })));
   else if (ours) ask.push(el('p', { textContent: (ours.kind === 'draw' ? 'You offered a draw.' : 'You asked to take back a move.') + ' Waiting for an answer.' }));
   if (claim) ask.push(el('button', { textContent: claim === 'threefold' ? 'Claim draw: same position three times' : 'Claim draw: 50 quiet moves', onclick: () => commit({ ...state, end: { how: claim } }) }));
-  if (side !== null && !online && waited) ask.push(el('p', { textContent: 'You can text the game across instead. The link carries every move so far.' }),
+  if (key && !online && waited) ask.push(el('p', { textContent: 'You can text the game across instead. The link carries every move so far.' }),
     el('button', { textContent: 'Send my move as a link', onclick: e => share(link(S.other(side), packed()), 'My chess move', e.target) }));
   $('ask').replaceChildren(...ask);
 
@@ -337,8 +384,8 @@ $('says').append(...SAYS.map((t, i) => el('button', { textContent: t, onclick: (
   showSay(side, i);
   commit(S.setPerson(state, side, { say: { id: Math.floor(Date.now() / 1000), i } }));
 } })));
-$('undo').onclick = () => commit(side === null ? S.takeBack(state, null) : S.makeOffer(state, side, 'undo'));
-$('draw').onclick = () => side === null ? confirmBox('Call it a draw?', 'Both players should agree.', 'Yes, a draw', () => commit({ ...state, end: { how: 'agreed' } })) : commit(S.makeOffer(state, side, 'draw'));
+$('undo').onclick = () => commit(!key ? S.takeBack(state, side) : S.makeOffer(state, side, 'undo'));
+$('draw').onclick = () => bot ? askBotDraw() : side === null ? confirmBox('Call it a draw?', 'Both players should agree.', 'Yes, a draw', () => commit({ ...state, end: { how: 'agreed' } })) : commit(S.makeOffer(state, side, 'draw'));
 $('resign').onclick = () => confirmBox('Resign this game?', 'The other player wins this one.', 'Yes, resign', () => {
   if (S.result(state)) return;
   commit({ ...state, end: { how: 'resign', by: side ?? (S.colorOf(state, 'h') === S.replay(state.m).chess.turn() ? 'h' : 'g') } });
@@ -352,6 +399,7 @@ $('sound').onclick = () => { store.set('mute', !store.get('mute')); render(); cl
 $('invite').onclick = invite;
 $('exit').onclick = () => { location.href = location.href.split('#')[0] + '#'; location.reload(); };
 $('same').onclick = openLocal;
+for (const level of ['easy', 'medium', 'hard']) $(level).onclick = () => pickBot(level);
 
 function boot() {
   const h = readHash();

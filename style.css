@@ -72,3 +72,4 @@ dialog .col{display:grid;gap:10px}dialog .promo{display:grid;grid-template-colum
 html{background:var(--deep)}
 .sq:active{background:var(--light)}.sq.d:active{background:var(--dark)}
 .who .cap:has(img){background:#8fa3bd;color:var(--navy);font-weight:700;border-radius:10px;padding:2px 8px 2px 14px}
+#cpu{margin:0 0 16px}#cpu h2{font-size:19px;margin:0 0 8px}#cpu .row button{flex:1 1 0;min-height:52px;font-weight:700}

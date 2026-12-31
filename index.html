@@ -13,24 +13,28 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 ws://localhost:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main id="home" hidden>
   <div class="hero" aria-hidden="true"><img src="pieces/wN.svg" alt=""><img src="pieces/bN.svg" alt=""></div>
   <section>
     <h1>Box Chess</h1>
-    <p id="lead">Start a game, send the link, and play from two iPads.</p>
+    <p id="lead">Play someone far away, or play the computer.</p>
     <form id="start">
       <label for="name">Your name</label>
       <input id="name" maxlength="20" autocomplete="off" placeholder="First name or nickname">
-      <fieldset id="pick"><legend>You play first as</legend>
+      <fieldset id="pick"><legend>Your pieces</legend>
         <label><input type="radio" name="col" value="w" checked id="colw"><span>White</span></label>
         <label><input type="radio" name="col" value="b" id="colb"><span>Black</span></label>
       </fieldset>
       <button class="go" id="create">Start a game and get the link</button>
     </form>
     <div id="recent"></div>
+    <div id="cpu">
+      <h2>Play the computer</h2>
+      <div class="row"><button id="easy" type="button">Easy</button><button id="medium" type="button">Medium</button><button id="hard" type="button">Hard</button></div>
+    </div>
     <button id="same" class="plain">Play side by side on this iPad</button>
   </section>
 </main>
@@ -61,6 +65,6 @@
 <dialog id="dlg"></dialog>
 <noscript>This game needs JavaScript turned on.</noscript>
 <script src="lib/mqtt.min.js" defer></script>
-<script src="app.js" type="module"></script>
+<script src="app.js?v=2" type="module"></script>
 </body>
 </html>
